@@ -106,7 +106,7 @@ function montarBase(dados1464) {
   return { meses, catalogo: [...catalogo.values()], porSabor };
 }
 
-export default function MixEvolucao({ T, dados1464 }) {
+export default function MixEvolucao({ T, dados1464, statusMes = {} }) {
   const { meses, catalogo, porSabor } = useMemo(() => montarBase(dados1464), [dados1464]);
 
   const [indicador, setIndicador] = useState("faturamento");
@@ -281,7 +281,7 @@ export default function MixEvolucao({ T, dados1464 }) {
           {meses.map((mes, i) => (
             <text key={mes} x={x(i)} y={M.top + PLOT_H + 22} textAnchor="middle" fontSize={11}
               fill={mes === mesFoco ? T.text : T.textMuted} fontWeight={mes === mesFoco ? 700 : 400}>
-              {MESES_LABEL[mes] || mes}
+              {MESES_LABEL[mes] || mes}{statusMes[mes]?.emAndamento ? "*" : ""}
             </text>
           ))}
           <text x={M.left} y={VB_H - 8} fontSize={10} fill={T.textMuted}>{rotulo.label} ({rotulo.eixo})</text>
@@ -325,7 +325,7 @@ export default function MixEvolucao({ T, dados1464 }) {
       {series.length > 0 && (
         <div style={{ marginTop: 12, borderTop: `1px solid ${T.border}`, paddingTop: 12 }}>
           <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", color: T.textMuted, marginBottom: 8 }}>
-            Legenda {mesFoco ? `· valores de ${MESES_LABEL[mesFoco] || mesFoco}` : "· passe o mouse no gráfico para ver os valores do mês"}
+            Legenda {mesFoco ? `· valores de ${MESES_LABEL[mesFoco] || mesFoco}` : "· passe o mouse no gráfico para ver os valores do mês"}{Object.values(statusMes).some((s) => s.emAndamento) ? " · * mês parcial" : ""}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 22px" }}>
             {series.map((s) => {

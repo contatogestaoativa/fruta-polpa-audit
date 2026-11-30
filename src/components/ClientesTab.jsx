@@ -4,7 +4,7 @@ import { MESES_LABEL } from "../lib/dreReference.js";
 
 const OPCOES_TOPN = [5, 10, 15, 20, "Todos"];
 
-export default function ClientesTab({ T, dadosClientes }) {
+export default function ClientesTab({ T, dadosClientes, statusMes = {} }) {
   const mesesDisponiveis = Object.keys(dadosClientes || {}).sort();
   const [mesSelecionado, setMesSelecionado] = useState(mesesDisponiveis[mesesDisponiveis.length - 1] || null);
   const [topN, setTopN] = useState(10);
@@ -44,7 +44,7 @@ export default function ClientesTab({ T, dadosClientes }) {
       <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 20, flexWrap: "wrap" }}>
         <label style={{ fontSize: 12, color: T.textSub, display: "flex", alignItems: "center", gap: 8 }}>Mês:
           <select value={mesSelecionado} onChange={(e) => setMesSelecionado(e.target.value)} style={{ background: T.surface, border: `1px solid ${T.borderHi}`, borderRadius: 6, color: T.text, padding: "5px 10px", fontSize: 12 }}>
-            {mesesDisponiveis.map((m) => <option key={m} value={m}>{MESES_LABEL[m] || m}</option>)}
+            {mesesDisponiveis.map((m) => <option key={m} value={m}>{MESES_LABEL[m] || m}{statusMes[m]?.emAndamento ? " (parcial)" : ""}</option>)}
           </select>
         </label>
         <label style={{ fontSize: 12, color: T.textSub, display: "flex", alignItems: "center", gap: 8 }}>Top:

@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { THEMES, glass } from "./theme.js";
 import { LOGO_SRC, LOGO_PROPORCAO } from "./lib/logoData.js";
 import { configDoMes, valoresManuaisPorChave } from "./lib/linhasGerenciais.js";
+import { statusDosMeses, ultimaAtualizacao, descreverAtualizacao, mesesCompletos, mesesParciais, mesesEmFechamento } from "./lib/statusMeses.js";
 import ConfigLinhasGerenciais from "./components/ConfigLinhasGerenciais.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { AnomalyBadge, StatCard } from "./components/AnomalyBadge.jsx";
@@ -459,6 +460,12 @@ export default function App() {
   // essa, já que a tabela é genérica (ver supabaseClient.js).
   const dreNodes = useMemo(() => construirDreNodesEfetivo(historico["2122-dre-contabil"], linhasCfg.linhas), [historico, linhasCfg.linhas]);
   const MESES = useMemo(() => construirMesesEfetivo(historico["2122-dre-contabil"]), [historico]);
+  // Parcial (mês ainda aberto) e "em fechamento" vêm do carimbo que o script do TI grava em cada dado.
+  const statusMes = useMemo(() => statusDosMeses(historico), [historico]);
+  // O mês parcial aparece na DRE, no Mix e em Clientes, mas fica FORA das análises (um mês pela metade
+  // gera anomalia falsa e comparação enganosa).
+  const MESES_ANALISE = useMemo(() => mesesCompletos(MESES, statusMes), [MESES, statusMes]);
+  const atualizacao = useMemo(() => descreverAtualizacao(ultimaAtualizacao(statusMes)), [statusMes]);
   const ROW = useMemo(() => resolverRows(dreNodes), [dreNodes]);
   // true enquanto nenhum mês tiver dado ao vivo do Supabase ainda — a
   // numeração de linha é a mesma de sempre. Vira false assim que o
@@ -568,12 +575,20 @@ export default function App() {
               <button onClick={signOut} style={{ background: "transparent", border: `1px solid ${T.borderHi}`, borderRadius: 6, padding: "6px 14px", color: T.textSub, fontSize: 11, lineHeight: 1, cursor: "pointer", whiteSpace: "nowrap" }}>Sair</button>
             </span>
           )}
+          {persistenceEnabled && atualizacao && (
+            <span title="Quando o script do TI gravou os dados pela última vez (rodada diária, às 06:00)" style={{ fontSize: 11, fontWeight: 600, padding: "6px 12px", lineHeight: 1, borderRadius: 20, whiteSpace: "nowrap", flexShrink: 0,
+              color: atualizacao.nivel === "ok" ? T.textSub : atualizacao.nivel === "atencao" ? T.warning : T.danger,
+              border: `1px solid ${atualizacao.nivel === "ok" ? T.border : atualizacao.nivel === "atencao" ? T.warning : T.danger}${atualizacao.nivel === "ok" ? "" : "88"}` }}>
+              {atualizacao.nivel === "ok" ? "⟳ " : "⚠ "}{atualizacao.texto}{atualizacao.atraso ? ` · ${atualizacao.atraso}` : ""}
+            </span>
+          )}
           <span style={{ fontSize: 11, fontWeight: 700, padding: "6px 14px", lineHeight: 1, borderRadius: 20, whiteSpace: "nowrap", flexShrink: 0, background: persistenceEnabled ? T.leaf + "1E" : T.warning + "1E", color: persistenceEnabled ? T.leaf : T.warning, border: `1px solid ${(persistenceEnabled ? T.leaf : T.warning)}55` }}>
             {persistenceEnabled ? "● Supabase conectado" : "○ Modo local"}
           </span>
         </div>
 
       <div className="fp-conteudo" style={{ padding: "28px 32px", maxWidth: 1280, margin: "0 auto", width: "100%", position: "relative", zIndex: 1 }}>
+      <AvisoMeses T={T} meses={MESES} status={statusMes} />
       {falhaPersistencia && (
         <div role="alert" style={{ border: `1px solid ${T.warning}`, background: T.warning + "1E", borderRadius: 8, padding: "12px 14px", marginBottom: 18, fontSize: 12, color: T.text, display: "flex", gap: 10, alignItems: "flex-start" }}>
           <b style={{ whiteSpace: "nowrap" }}>⚠ NÃO SALVO</b>
@@ -620,17 +635,17 @@ export default function App() {
             </p>
             <p style={{ color: T.textMuted, fontSize: 11, marginBottom: 4 }}><span style={{ color: T.leaf }}>■</span> ao vivo (importado) &nbsp; <span style={{ color: T.textSub }}>■</span> referência &nbsp; <span style={{ color: T.gold }}>■</span> lucratividade (%)</p>
             <p style={{ color: T.textMuted, fontSize: 11, marginBottom: 16 }}>💬 = comentário original da contabilidade sobre aquela conta.</p>
-            <DreHierarquica T={T} dreNodes={dreNodes} fatGerencial={fatGerencial} meses={MESES} mesesLabel={MESES_LABEL} overrides={overrides} importedFlags={importedFlags} blocoVisivel={blocoVisivel} />
+            <DreHierarquica T={T} dreNodes={dreNodes} fatGerencial={fatGerencial} meses={MESES} mesesLabel={MESES_LABEL} overrides={overrides} importedFlags={importedFlags} blocoVisivel={blocoVisivel} statusMes={statusMes} />
           </div>
         )}
-        {activeTab === "comparativo" && <ComparativoPeriodos T={T} dreNodes={dreNodes} fatGerencial={fatGerencial} meses={MESES} mesesLabel={MESES_LABEL} overrides={overrides} />}
-        {activeTab === "resumo" && <ResumoDoMes T={T} dreNodes={dreNodes} fatGerencial={fatGerencial} meses={MESES} mesesLabel={MESES_LABEL} overrides={overrides} />}
+        {activeTab === "comparativo" && <ComparativoPeriodos T={T} dreNodes={dreNodes} fatGerencial={fatGerencial} meses={MESES_ANALISE} mesesLabel={MESES_LABEL} overrides={overrides} />}
+        {activeTab === "resumo" && <ResumoDoMes T={T} dreNodes={dreNodes} fatGerencial={fatGerencial} meses={MESES_ANALISE} mesesLabel={MESES_LABEL} overrides={overrides} />}
         {activeTab === "reconciliacao" && (hasData ? <ReconciliacaoTab T={T} historico={historico} meses={MESES} /> : <EmptyState T={T} onGoImport={() => setActiveTab("import")} />)}
-        {activeTab === "anomalias" && <AnomaliasTab T={T} dreNodes={dreNodes} meses={MESES} limiarPct={limiarPct} setLimiarPct={setLimiarPct} overrides={overrides} />}
-        {activeTab === "impostos" && <ImpostosTab T={T} dreNodes={dreNodes} dre={dre} meses={MESES} overrides={overrides} />}
-        {activeTab === "produtos" && <ProdutosTab T={T} historico={historico} fatGerencialPorMes={fatGerencial} dre={dre} />}
-        {activeTab === "clientes" && <ClientesTab T={T} dadosClientes={dadosClientes} />}
-        {activeTab === "trimestral" && <AnaliseTrimestral T={T} dreNodes={dreNodes} meses={MESES} numeracaoLegada={numeracaoLegada} overrides={overrides} dadosImportados={dadosTrimestral} />}
+        {activeTab === "anomalias" && <AnomaliasTab T={T} dreNodes={dreNodes} meses={MESES_ANALISE} limiarPct={limiarPct} setLimiarPct={setLimiarPct} overrides={overrides} />}
+        {activeTab === "impostos" && <ImpostosTab T={T} dreNodes={dreNodes} dre={dre} meses={MESES_ANALISE} overrides={overrides} />}
+        {activeTab === "produtos" && <ProdutosTab T={T} historico={historico} fatGerencialPorMes={fatGerencial} dre={dre} statusMes={statusMes} />}
+        {activeTab === "clientes" && <ClientesTab T={T} dadosClientes={dadosClientes} statusMes={statusMes} />}
+        {activeTab === "trimestral" && <AnaliseTrimestral T={T} dreNodes={dreNodes} meses={MESES_ANALISE} numeracaoLegada={numeracaoLegada} overrides={overrides} dadosImportados={dadosTrimestral} />}
         {activeTab === "rastreabilidade" && <RastreabilidadeTab T={T} />}
         {activeTab === "layout" && podeConfigurarLayout && (
           <ConfigLinhasGerenciais T={T} linhas={linhasCfg.linhas} valores={linhasCfg.valores} meses={MESES} migracaoPendente={linhasCfg.migracaoPendente} onAlterou={recarregarLinhas} />
@@ -662,6 +677,24 @@ function Cenario({ T, altura = 560, palavra = "Fruta Polpa" }) {
         {palavra}
       </div>
     </div>
+  );
+}
+
+// Aviso discreto sobre meses que ainda não são definitivos (parcial / em fechamento).
+function AvisoMeses({ T, meses, status }) {
+  const parciais = mesesParciais(meses, status);
+  const fechando = mesesEmFechamento(meses, status);
+  if (!parciais.length && !fechando.length) return null;
+  const nome = (m) => `${MESES_LABEL[m]}/${m.slice(0, 4)}`;
+  const quando = (m) => { const g = status[m]?.geradoEm; return g ? ` (dados de ${String(g.getDate()).padStart(2, "0")}/${String(g.getMonth() + 1).padStart(2, "0")} às ${String(g.getHours()).padStart(2, "0")}:${String(g.getMinutes()).padStart(2, "0")})` : ""; };
+  const caixa = (cor, children) => (
+    <div role="status" style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 12, fontSize: 12, lineHeight: 1.6, color: T.textSub, border: `1px solid ${cor}66`, background: cor + "14" }}>{children}</div>
+  );
+  return (
+    <>
+      {parciais.length > 0 && caixa(T.warning, <><b style={{ color: T.text }}>{parciais.map(nome).join(", ")}: mês parcial</b>{parciais.map(quando).join("")}. Aparece na DRE, no Mix e em Clientes, mas fica fora do Total da DRE e das análises (comparativo, resumo, anomalias, impostos e trimestral), que só usam meses completos.</>)}
+      {fechando.length > 0 && caixa(T.gold, <><b style={{ color: T.text }}>{fechando.map(nome).join(", ")}: em fechamento</b>. O mês já terminou, mas a contabilidade ainda pode ajustar valores até o dia 15; os números podem mudar.</>)}
+    </>
   );
 }
 
@@ -1099,7 +1132,7 @@ function ImpostosTab({ T, dreNodes, dre, meses, overrides }) {
 const ALTURA_CABECALHO = 30;
 const ALTURA_DEPARTAMENTO = 30;
 
-function ProdutosTab({ T, historico, fatGerencialPorMes, dre }) {
+function ProdutosTab({ T, historico, fatGerencialPorMes, dre, statusMes = {} }) {
   const dados1464 = historico["1464-produtos"] || {};
   const mesesDisponiveis = Object.keys(dados1464).sort();
   const [mesSelecionado, setMesSelecionado] = useState(mesesDisponiveis[mesesDisponiveis.length - 1] || null);
@@ -1152,7 +1185,7 @@ function ProdutosTab({ T, historico, fatGerencialPorMes, dre }) {
       </p>
       <label style={{ fontSize: 12, color: T.textSub, display: "flex", alignItems: "center", gap: 8, marginBottom: 20 }}>Mês:
         <select value={mesSelecionado} onChange={(e) => setMesSelecionado(e.target.value)} style={{ background: T.surface, border: `1px solid ${T.borderHi}`, borderRadius: 6, color: T.text, padding: "5px 10px", fontSize: 12 }}>
-          {mesesDisponiveis.map((m) => <option key={m} value={m}>{MESES_LABEL[m] || m}</option>)}
+          {mesesDisponiveis.map((m) => <option key={m} value={m}>{MESES_LABEL[m] || m}{statusMes[m]?.emAndamento ? " (parcial)" : ""}</option>)}
         </select>
       </label>
 
@@ -1244,7 +1277,7 @@ function ProdutosTab({ T, historico, fatGerencialPorMes, dre }) {
         A Rotina 1464 não traz o departamento: ele é deduzido da descrição do produto (regra em <code>src/lib/departamentos.js</code>). Cuidado com a pegadinha: a marca "FRUTA POLPA" está dentro da descrição de todo produto, então a palavra "polpa" não separa nada — o que identifica o Morango Congelado é a palavra <b>congelado</b>. Produto classificado errado se corrige pelo código em <code>DEPARTAMENTO_POR_CODIGO</code>.
       </p>
 
-      <MixEvolucao T={T} dados1464={dados1464} />
+      <MixEvolucao T={T} dados1464={dados1464} statusMes={statusMes} />
     </div>
   );
 }

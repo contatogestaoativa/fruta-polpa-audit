@@ -56,7 +56,7 @@ function agruparSecoes(nodes) {
   return secoes;
 }
 
-export default function DreHierarquica({ T, dreNodes, fatGerencial, meses, mesesLabel, overrides, importedFlags, blocoVisivel = "ambos" }) {
+export default function DreHierarquica({ T, dreNodes, fatGerencial, meses, mesesLabel, overrides, importedFlags, blocoVisivel = "ambos", statusMes = {} }) {
   const { ROW_FATURAMENTO_GERENCIAL, ROW_RECEITA_BRUTA, PCT_ROWS, PCT_PARA_LINHA_MONEY } = useMemo(() => resolverRows(dreNodes), [dreNodes]);
   const secoesTodas = useMemo(() => agruparSecoes(dreNodes), [dreNodes]);
   const secoes = useMemo(() => {
@@ -71,7 +71,9 @@ export default function DreHierarquica({ T, dreNodes, fatGerencial, meses, meses
   // Fechamentos = sextas-feiras do mês. Ver lib/fechamentos.js.
   const [porFechamento, setPorFechamento] = useState(false);
   const fechamentosPorMes = useMemo(() => Object.fromEntries(meses.map((m) => [m, fechamentosNoMes(m)])), [meses]);
-  const totalFechamentos = useMemo(() => fechamentosNoPeriodo(meses), [meses]);
+  // O Total soma só meses completos: um mês parcial (ainda aberto) distorceria o acumulado e os %.
+  const mesesTotal = useMemo(() => meses.filter((m) => !statusMes[m]?.emAndamento), [meses, statusMes]);
+  const totalFechamentos = useMemo(() => fechamentosNoPeriodo(mesesTotal), [mesesTotal]);
 
   const toggle = (row) => setExpandidas((prev) => {
     const next = new Set(prev);
@@ -110,10 +112,10 @@ export default function DreHierarquica({ T, dreNodes, fatGerencial, meses, meses
   // Total acumulado dos meses carregados (soma simples para valores em R$;
   // para linhas de % recalcula com base no acumulado da linha em R$
   // correspondente ÷ acumulado da base certa — nunca soma %).
-  const totalFatGerencial = useMemo(() => meses.reduce((s, m) => s + (fatGerencial?.[m] || 0), 0), [meses, fatGerencial]);
-  const totalReceitaBruta = useMemo(() => meses.reduce((s, m) => s + (getValorNode(porRow[ROW_RECEITA_BRUTA], m, overrides) || 0), 0), [meses, porRow, ROW_RECEITA_BRUTA, overrides]);
+  const totalFatGerencial = useMemo(() => mesesTotal.reduce((s, m) => s + (fatGerencial?.[m] || 0), 0), [mesesTotal, fatGerencial]);
+  const totalReceitaBruta = useMemo(() => mesesTotal.reduce((s, m) => s + (getValorNode(porRow[ROW_RECEITA_BRUTA], m, overrides) || 0), 0), [mesesTotal, porRow, ROW_RECEITA_BRUTA, overrides]);
   function somaBrutaDaLinha(node) {
-    return meses.reduce((s, m) => s + (valorBruto(node, m) || 0), 0);
+    return mesesTotal.reduce((s, m) => s + (valorBruto(node, m) || 0), 0);
   }
   function totalDaLinha(node) {
     if (PCT_ROWS.has(node.row)) {
@@ -156,11 +158,13 @@ export default function DreHierarquica({ T, dreNodes, fatGerencial, meses, meses
               {meses.map((m) => (
                 <th key={m} colSpan={mostrarPct ? 2 : 1} style={{ ...thStyle(T), textAlign: mostrarPct ? "center" : "right", whiteSpace: "nowrap", position: "sticky", top: HEADER_TOP, background: T.bg, zIndex: 2 }}>
                   {mesesLabel[m]}
-                  <span style={{ display: "block", fontSize: 9, fontWeight: 400, color: T.textMuted }}>{fechamentosPorMes[m]} fech.</span>
+                  {statusMes[m]?.emAndamento
+                    ? <span style={{ display: "block", fontSize: 9, fontWeight: 700, color: T.warning }}>parcial</span>
+                    : <span style={{ display: "block", fontSize: 9, fontWeight: 400, color: T.textMuted }}>{fechamentosPorMes[m]} fech.{statusMes[m]?.emFechamento && <b style={{ color: T.gold }}> · em fechamento</b>}</span>}
                 </th>
               ))}
               <th colSpan={mostrarPct ? 2 : 1} style={{ ...thStyle(T), textAlign: mostrarPct ? "center" : "right", whiteSpace: "nowrap", position: "sticky", top: HEADER_TOP, background: T.primaryDim, zIndex: 2, color: T.primary, borderLeft: `2px solid ${T.primary}` }}>
-                Total ({meses.length}m)
+                Total ({mesesTotal.length}m{mesesTotal.length < meses.length ? ", sem parcial" : ""})
                 <span style={{ display: "block", fontSize: 9, fontWeight: 400, color: T.primary, opacity: 0.8 }}>{totalFechamentos} fech.</span>
               </th>
             </tr>
